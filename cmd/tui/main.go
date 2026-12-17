@@ -1,169 +1,176 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
 
-	"project-mangahub/internal/tui"
-
-	"github.com/gdamore/tcell/v2"
-	"github.com/gorilla/websocket"
 	"github.com/rivo/tview"
 )
 
+type ui struct {
+	app     *tview.Application
+	pages   *tview.Pages
+	message *tview.TextView
+	api     client
+	busy    bool
+}
+
 func main() {
-	app := tview.NewApplication()
-	pages := tview.NewPages()
-
-	var username, password string
-	var wsConn *websocket.Conn
-
-	//main ui
-	header := tview.NewTextView().
-		SetDynamicColors(true).
-		SetTextAlign(tview.AlignCenter).
-		SetText("[yellow]MangaHub TUI[white] | [F1] Search | [F2] Library | [F3] Chat | [F4] Notifications | [Esc] Quit")
-
-	searchList := tview.NewList().
-		AddItem("One Piece", "Ch. 1120 - Adventure, Action", '1', nil).
-		AddItem("Jujutsu Kaisen", "Ch. 271 - Supernatural, Action", '2', nil)
-	searchList.SetBorder(true).SetTitle(" Manga Browser (Search) ")
-
-	libraryView := tview.NewTextView().
-		SetDynamicColors(true).
-		SetScrollable(true).
-		SetText("My Library:\n- One Piece [green](Reading: Ch. 25)[white]\n")
-	libraryView.SetBorder(true).SetTitle(" My Library (TCP Sync) ")
-
-	chatView := tview.NewTextView().
-		SetDynamicColors(true).
-		SetScrollable(true).
-		SetText("[cyan][general][white] Connecting to chat...\n")
-	chatView.SetBorder(true).SetTitle(" Discussion (WebSocket) ")
-
-	chatInput := tview.NewInputField().
-		SetLabel("Chat > ").
-		SetFieldWidth(0)
-
-	//send mess when Enter
-	chatInput.SetDoneFunc(func(key tcell.Key) {
-		if key == tcell.KeyEnter {
-			msg := chatInput.GetText()
-			if msg != "" && wsConn != nil {
-				payload, _ := json.Marshal(map[string]string{
-					"type": "chat",
-					"room": "general",
-					"text": msg,
-				})
-				if err := wsConn.WriteMessage(websocket.TextMessage, payload); err != nil {
-					fmt.Fprintf(chatView, "[red][WS] Send error: %v[white]\n", err)
-				}
-				chatInput.SetText("")
-			}
-		}
-	})
-
-	chatPanel := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(chatView, 0, 1, false).
-		AddItem(chatInput, 1, 0, true)
-
-	notifView := tview.NewTextView().
-		SetDynamicColors(true).
-		SetScrollable(true).
-		SetText("[gray]Waiting for UDP new-chapter alerts...\n")
-	notifView.SetBorder(true).SetTitle(" Notifications (UDP) ")
-
-	leftCol := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(searchList, 0, 1, true).
-		AddItem(libraryView, 0, 1, false)
-
-	rightCol := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(chatPanel, 0, 2, false).
-		AddItem(notifView, 0, 1, false)
-
-	body := tview.NewFlex().SetDirection(tview.FlexColumn).
-		AddItem(leftCol, 0, 1, true).
-		AddItem(rightCol, 0, 1, false)
-
-	mainLayout := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(header, 1, 0, false).
-		AddItem(body, 0, 1, true)
-
-	//UPDATE: Login page
-	statusText := tview.NewTextView().
-		SetDynamicColors(true).
-		SetTextAlign(tview.AlignCenter).
-		SetText("[yellow]Enter any username/password to connect")
-
-	loginForm := tview.NewForm().
-		AddInputField("Username", "", 20, nil, func(text string) {
-			username = text
-		}).
-		AddPasswordField("Password", "", 20, '*', func(text string) {
-			password = text
-		}).
-		AddButton("Login", func() {
-			if username == "" {
-				statusText.SetText("[red]Username cannot be empty!")
-				return
-			}
-			_ = password // call HTTP Login take JWT
-
-			// connect 3 channel real-time
-			var err error
-			wsConn, err = tui.ConnectWebSocket(app, chatView, "general", username)
-			if err != nil {
-				fmt.Fprintf(chatView, "[red][WS] Failed: %v[white]\n", err)
-			}
-			if err := tui.ConnectUDP(app, notifView); err != nil {
-				fmt.Fprintf(notifView, "[red][UDP] Failed: %v[white]\n", err)
-			}
-			if err := tui.ConnectTCP(app, libraryView, 1); err != nil {
-				fmt.Fprintf(libraryView, "\n[red][TCP] Failed: %v[white]", err)
-			}
-
-			pages.SwitchToPage("main")
-		}).
-		AddButton("Quit", func() {
-			app.Stop()
-		})
-	loginForm.SetBorder(true).SetTitle(" LOGIN MENU ").SetTitleAlign(tview.AlignCenter)
-
-	loginLayout := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(nil, 0, 1, false).
-		AddItem(loginForm, 11, 1, true).
-		AddItem(statusText, 2, 1, false).
-		AddItem(nil, 0, 1, false)
-
-	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		front, _ := pages.GetFrontPage()
-		if front != "main" {
-			return event
-		}
-		switch event.Key() {
-		case tcell.KeyF1:
-			app.SetFocus(searchList)
-			return nil
-		case tcell.KeyF2:
-			app.SetFocus(libraryView)
-			return nil
-		case tcell.KeyF3:
-			app.SetFocus(chatInput)
-			return nil
-		case tcell.KeyF4:
-			app.SetFocus(notifView)
-			return nil
-		case tcell.KeyEsc:
-			app.Stop()
-			return nil
-		}
-		return event
-	})
-
-	pages.AddPage("login", loginLayout, true, true)
-	pages.AddPage("main", mainLayout, true, false)
-
-	if err := app.SetRoot(pages, true).EnableMouse(true).EnablePaste(true).Run(); err != nil {
+	base := os.Getenv("HTTP_ADDR")
+	if base == "" {
+		base = "127.0.0.1:8080"
+	}
+	u := &ui{app: tview.NewApplication(), pages: tview.NewPages(), message: tview.NewTextView(), api: client{base: "http://" + base + "/api"}}
+	root := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.pages, 0, 1, true).AddItem(u.message, 2, 0, false)
+	u.login()
+	if err := u.app.SetRoot(root, true).EnableMouse(true).EnablePaste(true).Run(); err != nil {
 		panic(err)
 	}
+}
+
+func (u *ui) show(name string, view tview.Primitive, hint string) {
+	u.pages.AddAndSwitchToPage(name, view, true)
+	u.app.SetFocus(view)
+	u.message.SetText(hint)
+}
+
+// Only the UI loop touches widgets. While a request runs, navigation is locked.
+func (u *ui) run(work func() error, done func()) {
+	if u.busy {
+		return
+	}
+	u.busy = true
+	u.message.SetText("Loading...")
+	go func() {
+		err := work()
+		u.app.QueueUpdateDraw(func() {
+			u.busy = false
+			if err != nil {
+				u.message.SetText(err.Error())
+				return
+			}
+			done()
+		})
+	}()
+}
+
+func (u *ui) login() {
+	if u.busy {
+		return
+	}
+	u.api.token = ""
+	for _, name := range []string{"search", "results", "details", "library"} {
+		u.pages.RemovePage(name)
+	}
+	var username, password string
+	form := tview.NewForm()
+	submit := func(register bool) {
+		input := map[string]string{"username": strings.TrimSpace(username), "password": password}
+		var session struct{ Token string }
+		u.run(func() error {
+			if register {
+				if err := u.api.request("POST", "/auth/register", input, nil); err != nil {
+					return err
+				}
+			}
+			return u.api.request("POST", "/auth/login", input, &session)
+		}, func() {
+			u.api.token = session.Token
+			form.GetFormItem(1).(*tview.InputField).SetText("")
+			u.search()
+		})
+	}
+	form.AddInputField("Username", "", 24, nil, func(s string) { username = s }).
+		AddPasswordField("Password", "", 24, '*', func(s string) { password = s }).
+		AddButton("Login", func() { submit(false) }).
+		AddButton("Register", func() { submit(true) }).
+		AddButton("Quit", u.app.Stop).SetCancelFunc(u.app.Stop)
+	form.SetBorder(true).SetTitle(" MangaHub | Login ")
+	u.show("login", form, "Tab: next field   Enter: select   Register: create account and sign in (password 8-72 bytes)")
+}
+func (u *ui) search() {
+	if u.busy {
+		return
+	}
+	query := ""
+	form := tview.NewForm()
+	form.AddInputField("Title", "", 28, nil, func(s string) { query = s }).
+		AddButton("Search", func() { u.results(query) }).
+		AddButton("My Library", u.library).
+		AddButton("Log out", u.login).AddButton("Quit", u.app.Stop)
+	form.SetBorder(true).SetTitle(" MangaHub | Manga Browser ")
+	u.show("search", form, "Leave Title empty to browse all manga. Tab to Search and press Enter.")
+}
+func (u *ui) results(q string) {
+	var data struct{ Items []manga }
+	u.run(func() error { return u.api.request("GET", "/manga?q="+url.QueryEscape(q), nil, &data) }, func() {
+		list := tview.NewList().SetDoneFunc(u.search)
+		list.SetBorder(true).SetTitle(" Search results ")
+		for _, book := range data.Items {
+			list.AddItem(book.Title, book.Author, 0, func() { u.details(book.ID, nil) })
+		}
+		list.AddItem("Back", "", 0, u.search)
+		hint := "Enter: details   Esc: back"
+		if len(data.Items) == 0 {
+			hint = "No results. Press Esc to search again."
+		}
+		u.show("results", list, hint)
+	})
+}
+func (u *ui) library() {
+	var data struct{ Items []entry }
+	u.run(func() error { return u.api.request("GET", "/library", nil, &data) }, func() {
+		list := tview.NewList().SetDoneFunc(u.search)
+		list.SetBorder(true).SetTitle(" My Library ")
+		for _, item := range data.Items {
+			list.AddItem(item.ID, fmt.Sprintf("Chapter %d | %s | v%d", item.Chapter, item.Status, item.Version), 0, func() { u.details(item.ID, &item) })
+		}
+		list.AddItem("Back", "", 0, u.search)
+		u.show("library", list, "Enter: edit progress   Esc: back")
+	})
+}
+func (u *ui) details(id string, item *entry) {
+	var book manga
+	u.run(func() error { return u.api.request("GET", "/manga/"+url.PathEscape(id), nil, &book) }, func() {
+		form := tview.NewForm()
+		form.SetBorder(true).SetTitle(" " + book.Title + " ")
+		form.AddTextView("Author", book.Author, 0, 1, false, false).
+			AddTextView("Genres", strings.Join(book.Genres, ", "), 0, 1, false, false).
+			AddTextView("Status", fmt.Sprintf("%s | %d chapters", book.Status, book.Total), 0, 1, false, false).
+			AddTextView("About", book.Description, 0, 2, false, false)
+		back := u.search
+		if item == nil {
+			form.AddButton("Add to Library", func() {
+				u.run(func() error { return u.api.request("POST", "/library", map[string]string{"manga_id": id}, nil) }, u.library)
+			}).AddButton("My Library", u.library)
+		} else {
+			back = u.library
+			chapter := strconv.Itoa(item.Chapter)
+			state := item.Status
+			states := []string{"plan-to-read", "reading", "completed"}
+			index := 0
+			for i, s := range states {
+				if s == state {
+					index = i
+				}
+			}
+			form.AddInputField("Chapter", chapter, 10, tview.InputFieldInteger, func(s string) { chapter = s }).
+				AddDropDown("Reading status", states, index, func(s string, _ int) { state = s }).
+				AddButton("Save", func() {
+					n, err := strconv.Atoi(chapter)
+					if err != nil || n < 0 || n > book.Total {
+						u.message.SetText(fmt.Sprintf("Enter a chapter from 0 to %d.", book.Total))
+						return
+					}
+					body := map[string]any{"current_chapter": n, "status": state}
+					u.run(func() error { return u.api.request("PUT", "/library/"+url.PathEscape(id)+"/progress", body, nil) }, u.library)
+				})
+		}
+		form.AddButton("Back", back).SetCancelFunc(back)
+		form.SetItemPadding(0)
+		u.show("details", form, "Tab: next control   Enter: select   Esc: back")
+	})
 }

@@ -1,0 +1,332 @@
+[
+  {
+    "id": "one-piece",
+    "title": "One Piece",
+    "author": "Eiichiro Oda",
+    "genres": [
+      "Adventure"
+    ],
+    "status": "ongoing",
+    "total_chapters": 100,
+    "description": "A pirate crew hunts for a legendary treasure."
+  },
+  {
+    "id": "naruto",
+    "title": "Naruto",
+    "author": "Masashi Kishimoto",
+    "genres": [
+      "Action"
+    ],
+    "status": "completed",
+    "total_chapters": 101,
+    "description": "A young ninja seeks recognition in his village."
+  },
+  {
+    "id": "bleach",
+    "title": "Bleach",
+    "author": "Tite Kubo",
+    "genres": [
+      "Action"
+    ],
+    "status": "completed",
+    "total_chapters": 102,
+    "description": "A teenager takes on the duties of a Soul Reaper."
+  },
+  {
+    "id": "dragon-ball",
+    "title": "Dragon Ball",
+    "author": "Akira Toriyama",
+    "genres": [
+      "Adventure"
+    ],
+    "status": "completed",
+    "total_chapters": 103,
+    "description": "A martial artist searches for magical orbs."
+  },
+  {
+    "id": "death-note",
+    "title": "Death Note",
+    "author": "Tsugumi Ohba",
+    "genres": [
+      "Mystery"
+    ],
+    "status": "completed",
+    "total_chapters": 104,
+    "description": "A student discovers a deadly notebook."
+  },
+  {
+    "id": "haikyu",
+    "title": "Haikyu",
+    "author": "Haruichi Furudate",
+    "genres": [
+      "Sports"
+    ],
+    "status": "completed",
+    "total_chapters": 105,
+    "description": "A short volleyball player aims for nationals."
+  },
+  {
+    "id": "slam-dunk",
+    "title": "Slam Dunk",
+    "author": "Takehiko Inoue",
+    "genres": [
+      "Sports"
+    ],
+    "status": "completed",
+    "total_chapters": 106,
+    "description": "A newcomer finds purpose on a basketball team."
+  },
+  {
+    "id": "blue-lock",
+    "title": "Blue Lock",
+    "author": "Muneyuki Kaneshiro",
+    "genres": [
+      "Sports"
+    ],
+    "status": "ongoing",
+    "total_chapters": 107,
+    "description": "Strikers compete for a spot on the national team."
+  },
+  {
+    "id": "monster",
+    "title": "Monster",
+    "author": "Naoki Urasawa",
+    "genres": [
+      "Mystery"
+    ],
+    "status": "completed",
+    "total_chapters": 108,
+    "description": "A surgeon investigates a life he once saved."
+  },
+  {
+    "id": "fullmetal-alchemist",
+    "title": "Fullmetal Alchemist",
+    "author": "Hiromu Arakawa",
+    "genres": [
+      "Fantasy"
+    ],
+    "status": "completed",
+    "total_chapters": 109,
+    "description": "Two brothers seek to restore their bodies."
+  },
+  {
+    "id": "attack-on-titan",
+    "title": "Attack on Titan",
+    "author": "Hajime Isayama",
+    "genres": [
+      "Action"
+    ],
+    "status": "completed",
+    "total_chapters": 110,
+    "description": "Survivors uncover the history of their walled city."
+  },
+  {
+    "id": "spy-x-family",
+    "title": "Spy x Family",
+    "author": "Tatsuya Endo",
+    "genres": [
+      "Comedy"
+    ],
+    "status": "ongoing",
+    "total_chapters": 111,
+    "description": "A spy builds an unlikely family."
+  },
+  {
+    "id": "demon-slayer",
+    "title": "Demon Slayer",
+    "author": "Koyoharu Gotouge",
+    "genres": [
+      "Fantasy"
+    ],
+    "status": "completed",
+    "total_chapters": 112,
+    "description": "A swordsman seeks a cure for his sister."
+  },
+  {
+    "id": "jujutsu-kaisen",
+    "title": "Jujutsu Kaisen",
+    "author": "Gege Akutami",
+    "genres": [
+      "Action"
+    ],
+    "status": "completed",
+    "total_chapters": 113,
+    "description": "Students confront dangerous curses."
+  },
+  {
+    "id": "chainsaw-man",
+    "title": "Chainsaw Man",
+    "author": "Tatsuki Fujimoto",
+    "genres": [
+      "Horror"
+    ],
+    "status": "ongoing",
+    "total_chapters": 114,
+    "description": "A young hunter merges with his chainsaw companion."
+  },
+  {
+    "id": "tokyo-ghoul",
+    "title": "Tokyo Ghoul",
+    "author": "Sui Ishida",
+    "genres": [
+      "Horror"
+    ],
+    "status": "completed",
+    "total_chapters": 115,
+    "description": "A student struggles between two worlds."
+  },
+  {
+    "id": "one-punch-man",
+    "title": "One Punch Man",
+    "author": "ONE",
+    "genres": [
+      "Comedy"
+    ],
+    "status": "ongoing",
+    "total_chapters": 116,
+    "description": "An unbeatable hero searches for a challenge."
+  },
+  {
+    "id": "hunter-x-hunter",
+    "title": "Hunter x Hunter",
+    "author": "Yoshihiro Togashi",
+    "genres": [
+      "Adventure"
+    ],
+    "status": "ongoing",
+    "total_chapters": 117,
+    "description": "A boy takes an exam to follow his father."
+  },
+  {
+    "id": "fairy-tail",
+    "title": "Fairy Tail",
+    "author": "Hiro Mashima",
+    "genres": [
+      "Fantasy"
+    ],
+    "status": "completed",
+    "total_chapters": 118,
+    "description": "A wizard joins a chaotic guild."
+  },
+  {
+    "id": "black-clover",
+    "title": "Black Clover",
+    "author": "Yuki Tabata",
+    "genres": [
+      "Fantasy"
+    ],
+    "status": "ongoing",
+    "total_chapters": 119,
+    "description": "A boy without magic dreams of leadership."
+  },
+  {
+    "id": "dr-stone",
+    "title": "Dr Stone",
+    "author": "Riichiro Inagaki",
+    "genres": [
+      "Science"
+    ],
+    "status": "completed",
+    "total_chapters": 120,
+    "description": "A scientist rebuilds civilization after petrification."
+  },
+  {
+    "id": "vinland-saga",
+    "title": "Vinland Saga",
+    "author": "Makoto Yukimura",
+    "genres": [
+      "History"
+    ],
+    "status": "completed",
+    "total_chapters": 121,
+    "description": "A young warrior searches for peace."
+  },
+  {
+    "id": "vagabond",
+    "title": "Vagabond",
+    "author": "Takehiko Inoue",
+    "genres": [
+      "History"
+    ],
+    "status": "ongoing",
+    "total_chapters": 122,
+    "description": "A wandering swordsman pursues mastery."
+  },
+  {
+    "id": "berserk",
+    "title": "Berserk",
+    "author": "Kentaro Miura",
+    "genres": [
+      "Fantasy"
+    ],
+    "status": "ongoing",
+    "total_chapters": 123,
+    "description": "A mercenary battles a cruel fate."
+  },
+  {
+    "id": "pluto",
+    "title": "Pluto",
+    "author": "Naoki Urasawa",
+    "genres": [
+      "Mystery"
+    ],
+    "status": "completed",
+    "total_chapters": 124,
+    "description": "A detective investigates the deaths of robots."
+  },
+  {
+    "id": "frieren",
+    "title": "Frieren",
+    "author": "Kanehito Yamada",
+    "genres": [
+      "Fantasy"
+    ],
+    "status": "ongoing",
+    "total_chapters": 125,
+    "description": "An elf revisits the memories of her former party."
+  },
+  {
+    "id": "doraemon",
+    "title": "Doraemon",
+    "author": "Fujiko F. Fujio",
+    "genres": [
+      "Comedy"
+    ],
+    "status": "completed",
+    "total_chapters": 126,
+    "description": "A robotic cat helps a boy with futuristic gadgets."
+  },
+  {
+    "id": "nana",
+    "title": "Nana",
+    "author": "Ai Yazawa",
+    "genres": [
+      "Drama"
+    ],
+    "status": "ongoing",
+    "total_chapters": 127,
+    "description": "Two musicians and friends navigate life in Tokyo."
+  },
+  {
+    "id": "fruits-basket",
+    "title": "Fruits Basket",
+    "author": "Natsuki Takaya",
+    "genres": [
+      "Romance"
+    ],
+    "status": "completed",
+    "total_chapters": 128,
+    "description": "A student discovers a family curse."
+  },
+  {
+    "id": "kimi-ni-todoke",
+    "title": "Kimi ni Todoke",
+    "author": "Karuho Shiina",
+    "genres": [
+      "Romance"
+    ],
+    "status": "completed",
+    "total_chapters": 129,
+    "description": "A shy student learns to connect with classmates."
+  }
+]
