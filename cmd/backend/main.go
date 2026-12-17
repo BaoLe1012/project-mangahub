@@ -4,17 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
+	"os"
+	"project-mangahub/internal/auth"
+	"project-mangahub/internal/db"
+	"project-mangahub/internal/realtime"
+	pb "project-mangahub/proto"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
-	"log"
-	"project-mangahub/internal/auth"
-	"project-mangahub/internal/db"
-	pb "project-mangahub/proto"
-	"os"
-	"time"
 )
 
 type api struct {
@@ -205,6 +207,28 @@ func main() {
 	a := api{conn: conn, catalog: pb.NewCatalogClient(client), admin: os.Getenv("ADMIN_KEY")}
 	authService := auth.Service{DB: conn, Secret: []byte(secret)}
 	router := gin.Default()
+
+	wsHub := realtime.NewWSHub()
+	go wsHub.Run()
+	router.GET("/ws", wsHub.HandleWebSocket)
+	udpServer := realtime.NewUDPServer()
+	go func() {
+		if err := udpServer.Start(":9091"); err != nil {
+			log.Fatal(err)
+		}
+	}()
+	a.released = func(m *pb.Manga) {
+		udpServer.NotifyNewChapter(m.Id, int(m.TotalChapters))
+	}
+	tcpHub := realtime.NewTCPHub()
+	go func() {
+		if err := tcpHub.Start(":9090"); err != nil {
+			log.Fatal(err)
+		}
+	}()
+	a.progressSaved = func(user int64, session string, item libraryItem) {
+		tcpHub.BroadcastProgress(int(user), item.MangaID, int(item.Chapter), int(item.Version))
+	}
 	routes := router.Group("/api")
 	routes.GET("/health", func(c *gin.Context) { c.JSON(200, gin.H{"status": "ok"}) })
 	routes.POST("/auth/register", authService.Register)

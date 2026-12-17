@@ -1,21 +1,31 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
+	"project-mangahub/internal/tui"
 	"strconv"
 	"strings"
 
+	"github.com/gdamore/tcell/v2"
+	"github.com/gorilla/websocket"
 	"github.com/rivo/tview"
 )
 
 type ui struct {
-	app     *tview.Application
-	pages   *tview.Pages
-	message *tview.TextView
-	api     client
-	busy    bool
+	app             *tview.Application
+	pages           *tview.Pages
+	message         *tview.TextView
+	api             client
+	busy            bool
+	username        string
+	wsConn          *websocket.Conn
+	chatView        *tview.TextView
+	notifView       *tview.TextView
+	librarySync     *tview.TextView
+	realtimeStarted bool
 }
 
 func main() {
@@ -24,6 +34,17 @@ func main() {
 		base = "127.0.0.1:8080"
 	}
 	u := &ui{app: tview.NewApplication(), pages: tview.NewPages(), message: tview.NewTextView(), api: client{base: "http://" + base + "/api"}}
+
+	//cre chatView-noti-libl
+	u.chatView = tview.NewTextView().SetDynamicColors(true).SetScrollable(true)
+	u.chatView.SetBorder(true).SetTitle(" Discussion (WebSocket) ")
+
+	u.notifView = tview.NewTextView().SetDynamicColors(true).SetScrollable(true)
+	u.notifView.SetBorder(true).SetTitle(" Notifications (UDP) ")
+
+	u.librarySync = tview.NewTextView().SetDynamicColors(true).SetScrollable(true)
+	u.librarySync.SetBorder(true).SetTitle(" Live Sync Log (TCP) ")
+
 	root := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(u.pages, 0, 1, true).AddItem(u.message, 2, 0, false)
 	u.login()
 	if err := u.app.SetRoot(root, true).EnableMouse(true).EnablePaste(true).Run(); err != nil {
@@ -62,14 +83,25 @@ func (u *ui) login() {
 		return
 	}
 	u.api.token = ""
-	for _, name := range []string{"search", "results", "details", "library"} {
+	if u.wsConn != nil {
+		u.wsConn.Close()
+		u.wsConn = nil
+	}
+	for _, name := range []string{"search", "results", "details", "library", "chat", "notifications"} {
 		u.pages.RemovePage(name)
 	}
 	var username, password string
 	form := tview.NewForm()
 	submit := func(register bool) {
 		input := map[string]string{"username": strings.TrimSpace(username), "password": password}
-		var session struct{ Token string }
+		var session struct {
+			Token string `json:"token"`
+			User  struct {
+				ID       int64  `json:"id"`
+				Username string `json:"username"`
+			} `json:"user"`
+		}
+
 		u.run(func() error {
 			if register {
 				if err := u.api.request("POST", "/auth/register", input, nil); err != nil {
@@ -79,7 +111,25 @@ func (u *ui) login() {
 			return u.api.request("POST", "/auth/login", input, &session)
 		}, func() {
 			u.api.token = session.Token
+			u.username = session.User.Username
+			if u.username == "" {
+				u.username = strings.TrimSpace(username)
+			}
 			form.GetFormItem(1).(*tview.InputField).SetText("")
+			if !u.realtimeStarted {
+				u.realtimeStarted = true
+				if conn, err := tui.ConnectWebSocket(u.app, u.chatView, "general", u.username); err == nil {
+					u.wsConn = conn
+				} else {
+					fmt.Fprintf(u.chatView, "[red][WS] Failed: %v[white]\n", err)
+				}
+				if err := tui.ConnectUDP(u.app, u.notifView); err != nil {
+					fmt.Fprintf(u.notifView, "[red][UDP] Failed: %v[white]\n", err)
+				}
+				if err := tui.ConnectTCP(u.app, u.librarySync, int(session.User.ID)); err != nil {
+					fmt.Fprintf(u.librarySync, "[red][TCP] Failed: %v[white]\n", err)
+				}
+			}
 			u.search()
 		})
 	}
@@ -100,7 +150,10 @@ func (u *ui) search() {
 	form.AddInputField("Title", "", 28, nil, func(s string) { query = s }).
 		AddButton("Search", func() { u.results(query) }).
 		AddButton("My Library", u.library).
-		AddButton("Log out", u.login).AddButton("Quit", u.app.Stop)
+		AddButton("Chat (WS)", u.chat).
+		AddButton("Notifications (UDP)", u.notifications).
+		AddButton("Log out", u.login).
+		AddButton("Quit", u.app.Stop)
 	form.SetBorder(true).SetTitle(" MangaHub | Manga Browser ")
 	u.show("search", form, "Leave Title empty to browse all manga. Tab to Search and press Enter.")
 }
@@ -173,4 +226,55 @@ func (u *ui) details(id string, item *entry) {
 		form.SetItemPadding(0)
 		u.show("details", form, "Tab: next control   Enter: select   Esc: back")
 	})
+}
+
+func (u *ui) chat() {
+	if u.busy {
+		return
+	}
+	input := tview.NewInputField().SetLabel("Chat > ").SetFieldWidth(0)
+	input.SetDoneFunc(func(key tcell.Key) {
+		switch key {
+		case tcell.KeyEnter:
+			msg := input.GetText()
+			if msg != "" && u.wsConn != nil {
+				payload, _ := json.Marshal(map[string]string{
+					"type": "chat",
+					"room": "general",
+					"text": msg,
+				})
+				if err := u.wsConn.WriteMessage(websocket.TextMessage, payload); err != nil {
+					fmt.Fprintf(u.chatView, "[red][WS] Send error: %v[white]\n", err)
+				}
+				input.SetText("")
+			}
+		case tcell.KeyEsc:
+			u.search()
+		}
+	})
+
+	layout := tview.NewFlex().SetDirection(tview.FlexRow).
+		AddItem(u.chatView, 0, 1, false).
+		AddItem(input, 1, 0, true)
+
+	u.show("chat", layout, "Enter: send message   Esc: back to menu")
+}
+
+func (u *ui) notifications() {
+	if u.busy {
+		return
+	}
+	layout := tview.NewFlex().SetDirection(tview.FlexRow).
+		AddItem(u.notifView, 0, 1, true).
+		AddItem(u.librarySync, 0, 1, false)
+
+	layout.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyEsc {
+			u.search()
+			return nil
+		}
+		return event
+	})
+
+	u.show("notifications", layout, "Shows UDP chapter alerts & TCP sync logs   Esc: back to menu")
 }
