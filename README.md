@@ -39,7 +39,7 @@ Send Authorization: Bearer TOKEN on all library routes. Login tokens expire in 2
 Use internal/auth.Service.Verify to obtain UserID and ID (session jti) for realtime clients.
 Each login creates a distinct session. In cmd/backend/main.go attach progressSaved
 to enqueue a TCP event for other sessions of this user and released to enqueue UDP
-after a successful catalog update. The supplied callbacks are unset.
+after a successful catalog update.Both progressSaved (TCP) and released (UDP) callbacks are wired in cmd/backend/main.go.
 Member B can extend the TUI with TCP, UDP and WebSocket components. Keep .env private.
 
 To regenerate stubs with protoc and both Go plugins on PATH, run
@@ -53,4 +53,43 @@ automatically. Search for "piece", select One Piece, add it to My Library,
 select the saved entry, change the chapter to 12 and save. Press Esc to return.
 If HTTP_ADDR differs from the default, export it in the TUI terminal as well.
 The TUI currently supports accounts, discovery and library editing.
-TCP, UDP, WebSocket and their corresponding live views are pending.
+TCP (progress sync), UDP (new chapter notifications), WebSocket (room-based chat), and Status/Help views are implemented.
+
+## Realtime Features (TCP, UDP, WebSocket)
+
+| Protocol | Default Port | Description |
+| :--- | :--- | :--- |
+| **WebSocket** | `:8080` (`/ws`) | Live chat with room isolation (`general`, `room-1`, `room-2`). |
+| **TCP** | `:9090` | Real-time reading progress sync across devices (same account). |
+| **UDP** | `:9091` | Best-effort new chapter notifications broadcast. |
+
+### TUI Controls for Realtime
+- **Chat (WS):** Choose a room (`general`, `room-1`, `room-2`). Press `Esc` anytime to switch rooms or go back.
+- **My Library (TCP Sync):** Automatically refreshes when another device updates the same account's progress.
+- **Notifications (UDP) & Status / Help:** View incoming UDP alerts, TCP sync logs, and live connection status.
+
+## Multi-Device Demo (Same Wi-Fi)
+
+1. **On the Server**, run `go run ./cmd/catalog` and `go run ./cmd/backend` (with `JWT_SECRET` >= 32 bytes):
+
+    $env:JWT_SECRET="mangahub-super-secret-key-2026-123456"
+    go run ./cmd/backend
+
+    Star TUI client:
+
+    go run ./cmd/tui
+
+    Then allow inbound ports in PowerShell (Administrator):
+   ```powershell
+   New-NetFirewallRule -DisplayName "MangaHub HTTP/WS" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow
+   New-NetFirewallRule -DisplayName "MangaHub TCP" -Direction Inbound -Protocol TCP -LocalPort 9090 -Action Allow
+   New-NetFirewallRule -DisplayName "MangaHub UDP" -Direction Inbound -Protocol UDP -LocalPort 9091 -Action Allow
+
+2. Find Server'IP4 address (ipconfig)
+
+3. On the Client machine, set the 4 environment variables to the Server's IPv4 and run the TUI:
+    $env:HTTP_ADDR="<SERVER_IP>:8080"
+    $env:WS_ADDR="<SERVER_IP>:8080"
+    $env:TCP_ADDR="<SERVER_IP>:9090"
+    $env:UDP_ADDR="<SERVER_IP>:9091"
+    go run ./cmd/tui
