@@ -244,5 +244,5 @@ func main() {
 	library.GET("", a.list)
 	library.POST("", a.add)
 	library.PUT("/:id/progress", a.update)
-	log.Fatal(router.Run(db.Env("HTTP_ADDR", "127.0.0.1:8080")))
+	log.Fatal(router.Run(db.Env("HTTP_ADDR", "0.0.0.0:8080")))
 }
