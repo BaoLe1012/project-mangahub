@@ -108,11 +108,11 @@ func ConnectUDP(app *tview.Application, notifView *tview.TextView) error {
 }
 
 // TCP
-func ConnectTCP(app *tview.Application, libraryView *tview.TextView, token string) error {
+func ConnectTCP(app *tview.Application, libraryView *tview.TextView, token string, onSync func()) (net.Conn, error) {
 	tcpAddr := envOrDefault("TCP_ADDR", "localhost:9090")
 	conn, err := net.Dial("tcp", tcpAddr)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	authMsg, _ := json.Marshal(map[string]string{
@@ -122,7 +122,7 @@ func ConnectTCP(app *tview.Application, libraryView *tview.TextView, token strin
 
 	if _, err := conn.Write(append(authMsg, '\n')); err != nil {
 		conn.Close()
-		return err
+		return nil, err
 	}
 
 	go func() {
@@ -150,10 +150,13 @@ func ConnectTCP(app *tview.Application, libraryView *tview.TextView, token strin
 			if evt.Type == "progress_updated" {
 				app.QueueUpdateDraw(func() {
 					fmt.Fprintf(libraryView, "\n[cyan][Sync][white] %s -> Chapter %d (v%d)", evt.MangaID, evt.Chapter, evt.Version)
+					if onSync != nil {
+						onSync()
+					}
 				})
 			}
 		}
 	}()
 
-	return nil
+	return conn, nil
 }

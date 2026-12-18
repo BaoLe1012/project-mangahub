@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"project-mangahub/internal/tui"
@@ -22,6 +23,7 @@ type ui struct {
 	busy            bool
 	username        string
 	wsConn          *websocket.Conn
+	tcpConn         net.Conn
 	chatView        *tview.TextView
 	notifView       *tview.TextView
 	librarySync     *tview.TextView
@@ -88,7 +90,12 @@ func (u *ui) login() {
 		u.wsConn.Close()
 		u.wsConn = nil
 	}
-	for _, name := range []string{"search", "results", "details", "library", "chat", "notifications"} {
+	if u.tcpConn != nil {
+		u.tcpConn.Close()
+		u.tcpConn = nil
+	}
+	u.room = ""
+	for _, name := range []string{"search", "results", "details", "library", "chat", "chat_rooms", "notifications", "status_help"} {
 		u.pages.RemovePage(name)
 	}
 	var username, password string
@@ -119,16 +126,27 @@ func (u *ui) login() {
 			form.GetFormItem(1).(*tview.InputField).SetText("")
 			if !u.realtimeStarted {
 				u.realtimeStarted = true
+				u.room = "general"
 				if conn, err := tui.ConnectWebSocket(u.app, u.chatView, "general", u.api.token); err == nil {
 					u.wsConn = conn
 				} else {
 					fmt.Fprintf(u.chatView, "[red][WS] Failed: %v[white]\n", err)
 				}
-				if err := tui.ConnectUDP(u.app, u.notifView); err != nil {
-					fmt.Fprintf(u.notifView, "[red][UDP] Failed: %v[white]\n", err)
-				}
-				if err := tui.ConnectTCP(u.app, u.librarySync, u.api.token); err != nil {
+				if conn, err := tui.ConnectTCP(u.app, u.librarySync, u.api.token, func() {
+					page, _ := u.pages.GetFrontPage()
+					if page == "library" {
+						u.library()
+					}
+				}); err == nil {
+					u.tcpConn = conn
+				} else {
 					fmt.Fprintf(u.librarySync, "[red][TCP] Failed: %v[white]\n", err)
+				}
+				if !u.realtimeStarted {
+					u.realtimeStarted = true
+					if err := tui.ConnectUDP(u.app, u.notifView); err != nil {
+						fmt.Fprintf(u.notifView, "[red][UDP] Failed: %v[white]\n", err)
+					}
 				}
 			}
 			u.search()
@@ -289,7 +307,13 @@ func (u *ui) chatRoom() {
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(u.chatView, 0, 1, false).
 		AddItem(msgInput, 1, 0, true)
-
+	layout.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyEsc {
+			u.chat()
+			return nil
+		}
+		return event
+	})
 	u.show("chat", layout, "Enter: send message   Esc: switch room")
 }
 
