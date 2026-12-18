@@ -5,15 +5,17 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"strings"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
-	"strings"
-	"time"
 )
 
 type Claims struct {
-	UserID int64 `json:"user_id"`
+	UserID   int64  `json:"user_id"`
+	Username string `json:"username"`
 	jwt.RegisteredClaims
 }
 type Service struct {
@@ -96,7 +98,7 @@ func (s Service) Login(c *gin.Context) {
 	}
 	session := make([]byte, 16)
 	rand.Read(session)
-	claims := Claims{UserID: id, RegisteredClaims: jwt.RegisteredClaims{ID: hex.EncodeToString(session), Issuer: "mangahub", ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour))}}
+	claims := Claims{UserID: id, Username: input.Username, RegisteredClaims: jwt.RegisteredClaims{ID: hex.EncodeToString(session), Issuer: "mangahub", ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour))}}
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.Secret)
 	if err != nil {
 		c.JSON(500, gin.H{"error": "Signing failed"})

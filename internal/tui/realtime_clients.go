@@ -5,14 +5,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
 
 	"github.com/gorilla/websocket"
 	"github.com/rivo/tview"
 )
 
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
 // connect WEBSOCKET
-func ConnectWebSocket(app *tview.Application, chatView *tview.TextView, room, username string) (*websocket.Conn, error) {
-	url := fmt.Sprintf("ws://localhost:8080/ws?room=%s&user=%s", room, username)
+func ConnectWebSocket(app *tview.Application, chatView *tview.TextView, room, token string) (*websocket.Conn, error) {
+	wsAddr := envOrDefault("WS_ADDR", "localhost:8080")
+	url := fmt.Sprintf("ws://%s/ws?room=%s&token=%s", wsAddr, room, token)
 	conn, _, err := websocket.DefaultDialer.Dial(url, nil)
 	if err != nil {
 		return nil, err
@@ -55,7 +64,8 @@ func ConnectWebSocket(app *tview.Application, chatView *tview.TextView, room, us
 
 // UDP (notice when new one)
 func ConnectUDP(app *tview.Application, notifView *tview.TextView) error {
-	conn, err := net.Dial("udp", "localhost:9091")
+	udpAddr := envOrDefault("UDP_ADDR", "localhost:9091")
+	conn, err := net.Dial("udp", udpAddr)
 	if err != nil {
 		return err
 	}
@@ -98,14 +108,19 @@ func ConnectUDP(app *tview.Application, notifView *tview.TextView) error {
 }
 
 // TCP
-func ConnectTCP(app *tview.Application, libraryView *tview.TextView, userID int) error {
-	conn, err := net.Dial("tcp", "localhost:9090")
+func ConnectTCP(app *tview.Application, libraryView *tview.TextView, token string) error {
+	tcpAddr := envOrDefault("TCP_ADDR", "localhost:9090")
+	conn, err := net.Dial("tcp", tcpAddr)
 	if err != nil {
 		return err
 	}
 
-	authMsg := fmt.Sprintf(`{"type":"auth","user_id":%d}`+"\n", userID)
-	if _, err := conn.Write([]byte(authMsg)); err != nil {
+	authMsg, _ := json.Marshal(map[string]string{
+		"type":  "auth",
+		"token": token,
+	})
+
+	if _, err := conn.Write(append(authMsg, '\n')); err != nil {
 		conn.Close()
 		return err
 	}

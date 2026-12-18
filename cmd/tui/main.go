@@ -26,6 +26,7 @@ type ui struct {
 	notifView       *tview.TextView
 	librarySync     *tview.TextView
 	realtimeStarted bool
+	room            string
 }
 
 func main() {
@@ -118,7 +119,7 @@ func (u *ui) login() {
 			form.GetFormItem(1).(*tview.InputField).SetText("")
 			if !u.realtimeStarted {
 				u.realtimeStarted = true
-				if conn, err := tui.ConnectWebSocket(u.app, u.chatView, "general", u.username); err == nil {
+				if conn, err := tui.ConnectWebSocket(u.app, u.chatView, "general", u.api.token); err == nil {
 					u.wsConn = conn
 				} else {
 					fmt.Fprintf(u.chatView, "[red][WS] Failed: %v[white]\n", err)
@@ -126,7 +127,7 @@ func (u *ui) login() {
 				if err := tui.ConnectUDP(u.app, u.notifView); err != nil {
 					fmt.Fprintf(u.notifView, "[red][UDP] Failed: %v[white]\n", err)
 				}
-				if err := tui.ConnectTCP(u.app, u.librarySync, int(session.User.ID)); err != nil {
+				if err := tui.ConnectTCP(u.app, u.librarySync, u.api.token); err != nil {
 					fmt.Fprintf(u.librarySync, "[red][TCP] Failed: %v[white]\n", err)
 				}
 			}
@@ -152,6 +153,7 @@ func (u *ui) search() {
 		AddButton("My Library", u.library).
 		AddButton("Chat (WS)", u.chat).
 		AddButton("Notifications (UDP)", u.notifications).
+		AddButton("Status / Help", u.statusHelp).
 		AddButton("Log out", u.login).
 		AddButton("Quit", u.app.Stop)
 	form.SetBorder(true).SetTitle(" MangaHub | Manga Browser ")
@@ -232,32 +234,63 @@ func (u *ui) chat() {
 	if u.busy {
 		return
 	}
-	input := tview.NewInputField().SetLabel("Chat > ").SetFieldWidth(0)
-	input.SetDoneFunc(func(key tcell.Key) {
+	rooms := []string{"general", "room-1", "room-2"}
+	list := tview.NewList().SetDoneFunc(u.search)
+	list.SetBorder(true).SetTitle(" Chat Rooms (WebSocket) ")
+
+	for _, r := range rooms {
+		roomName := r
+		list.AddItem(roomName, "Join discussion room: "+roomName, 0, func() {
+			u.room = roomName
+			if u.wsConn != nil {
+				u.wsConn.Close()
+				u.wsConn = nil
+			}
+			u.chatView.Clear()
+			if conn, err := tui.ConnectWebSocket(u.app, u.chatView, u.room, u.api.token); err == nil {
+				u.wsConn = conn
+				fmt.Fprintf(u.chatView, "[green][WS] Joined room: %s[white]\n", u.room)
+			} else {
+				fmt.Fprintf(u.chatView, "[red][WS] Failed: %v[white]\n", err)
+			}
+			u.chatRoom()
+		})
+	}
+	list.AddItem("Back", "Return to main menu", 0, u.search)
+	u.show("chat_rooms", list, "Enter: join room   Esc: back to menu")
+}
+
+func (u *ui) chatRoom() {
+	if u.busy {
+		return
+	}
+	u.chatView.SetTitle(" Discussion | Room: " + u.room + " (WebSocket) ")
+	msgInput := tview.NewInputField().SetLabel("[" + u.room + "] Chat > ").SetFieldWidth(0)
+	msgInput.SetDoneFunc(func(key tcell.Key) {
 		switch key {
 		case tcell.KeyEnter:
-			msg := input.GetText()
+			msg := msgInput.GetText()
 			if msg != "" && u.wsConn != nil {
 				payload, _ := json.Marshal(map[string]string{
 					"type": "chat",
-					"room": "general",
+					"room": u.room,
 					"text": msg,
 				})
 				if err := u.wsConn.WriteMessage(websocket.TextMessage, payload); err != nil {
 					fmt.Fprintf(u.chatView, "[red][WS] Send error: %v[white]\n", err)
 				}
-				input.SetText("")
+				msgInput.SetText("")
 			}
 		case tcell.KeyEsc:
-			u.search()
+			u.chat()
 		}
 	})
 
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(u.chatView, 0, 1, false).
-		AddItem(input, 1, 0, true)
+		AddItem(msgInput, 1, 0, true)
 
-	u.show("chat", layout, "Enter: send message   Esc: back to menu")
+	u.show("chat", layout, "Enter: send message   Esc: switch room")
 }
 
 func (u *ui) notifications() {
@@ -277,4 +310,58 @@ func (u *ui) notifications() {
 	})
 
 	u.show("notifications", layout, "Shows UDP chapter alerts & TCP sync logs   Esc: back to menu")
+}
+
+func (u *ui) statusHelp() {
+	if u.busy {
+		return
+	}
+
+	wsStatus := "[red]Disconnected[white]"
+	if u.wsConn != nil {
+		wsStatus = "[green]Connected[white] (room: " + u.room + ")"
+	}
+	rtStatus := "[red]Not started[white]"
+	if u.realtimeStarted {
+		rtStatus = "[green]Active[white]"
+	}
+	user := u.username
+	if user == "" {
+		user = "(not logged in)"
+	}
+
+	text := fmt.Sprintf(`[yellow::b]Connection Status[-:-:-]
+  User:           %s
+  HTTP Backend:   %s
+  WebSocket (WS): %s
+  TCP / UDP:      %s
+
+[yellow::b]Keyboard Shortcuts[-:-:-]
+  Enter           Select / Confirm / Send chat
+  Tab             Move focus between fields & buttons
+  Esc             Go back to previous menu
+  Ctrl + C        Quit application
+
+[yellow::b]Protocols in MangaHub[-:-:-]
+  HTTP + JWT      Auth, Search, Library, Progress save
+  TCP             Real-time progress sync (same user)
+  UDP             Best-effort new chapter notifications
+  WebSocket       Live chat with room isolation
+  gRPC            Backend <-> Manga Catalog Service`,
+		user, u.api.base, wsStatus, rtStatus)
+
+	view := tview.NewTextView().
+		SetDynamicColors(true).
+		SetText(text).
+		SetScrollable(true)
+	view.SetBorder(true).SetTitle(" Connection Status & Help ")
+	view.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyEsc || event.Key() == tcell.KeyEnter {
+			u.search()
+			return nil
+		}
+		return event
+	})
+
+	u.show("status_help", view, "Esc / Enter: back to menu")
 }

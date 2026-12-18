@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	"project-mangahub/internal/auth"
+
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
@@ -50,14 +52,16 @@ type WSHub struct {
 	register   chan *Client
 	unregister chan *Client
 	broadcast  chan roomBroadcast
+	verify     func(string) (*auth.Claims, error)
 }
 
-func NewWSHub() *WSHub {
+func NewWSHub(verify func(string) (*auth.Claims, error)) *WSHub {
 	return &WSHub{
 		rooms:      make(map[string]map[*Client]bool),
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
 		broadcast:  make(chan roomBroadcast, 256),
+		verify:     verify,
 	}
 }
 
@@ -123,7 +127,16 @@ func (h *WSHub) sendToRoom(room string, payload []byte) {
 func (h *WSHub) HandleWebSocket(c *gin.Context) {
 	// get room and name to query param
 	room := c.DefaultQuery("room", "general")
-	username := c.DefaultQuery("user", "anonymous")
+	token := c.Query("token")
+	if token == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
+		return
+	}
+	claims, err := h.verify(token)
+	if err != nil {
+		log.Println("ws upgrade error:", err)
+		return
+	}
 
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
@@ -136,7 +149,7 @@ func (h *WSHub) HandleWebSocket(c *gin.Context) {
 		conn:     conn,
 		send:     make(chan []byte, 256),
 		room:     room,
-		username: username,
+		username: claims.Username,
 	}
 
 	h.register <- client

@@ -208,7 +208,7 @@ func main() {
 	authService := auth.Service{DB: conn, Secret: []byte(secret)}
 	router := gin.Default()
 
-	wsHub := realtime.NewWSHub()
+	wsHub := realtime.NewWSHub(authService.Verify)
 	go wsHub.Run()
 	router.GET("/ws", wsHub.HandleWebSocket)
 	udpServer := realtime.NewUDPServer()
@@ -220,7 +220,7 @@ func main() {
 	a.released = func(m *pb.Manga) {
 		udpServer.NotifyNewChapter(m.Id, int(m.TotalChapters))
 	}
-	tcpHub := realtime.NewTCPHub()
+	tcpHub := realtime.NewTCPHub(authService.Verify)
 	go func() {
 		if err := tcpHub.Start(":9090"); err != nil {
 			log.Fatal(err)

@@ -6,6 +6,8 @@ import (
 	"log"
 	"net"
 	"sync"
+
+	"project-mangahub/internal/auth"
 )
 
 // TCPMessage
@@ -27,11 +29,13 @@ type TCPClient struct {
 type TCPHub struct {
 	mu      sync.RWMutex
 	clients map[int]map[*TCPClient]bool // userID -> list access TUI
+	verify  func(string) (*auth.Claims, error)
 }
 
-func NewTCPHub() *TCPHub {
+func NewTCPHub(verify func(string) (*auth.Claims, error)) *TCPHub {
 	return &TCPHub{
 		clients: make(map[int]map[*TCPClient]bool),
+		verify:  verify,
 	}
 }
 
@@ -64,14 +68,20 @@ func (h *TCPHub) handleConnection(conn net.Conn) {
 	}
 
 	var authMsg TCPMessage
-	if err := json.Unmarshal(line, &authMsg); err != nil || authMsg.Type != "auth" || authMsg.UserID <= 0 {
-		log.Println("TCP client failed initial auth")
+	if err := json.Unmarshal(line, &authMsg); err != nil || authMsg.Type != "auth" || authMsg.Token == "" {
+		log.Println("TCP client failed initial auth: missing token")
+		return
+	}
+
+	claims, err := h.verify(authMsg.Token)
+	if err != nil {
+		log.Printf("TCP client failed initial auth: %v", err)
 		return
 	}
 
 	client := &TCPClient{
 		conn:   conn,
-		userID: authMsg.UserID,
+		userID: int(claims.UserID),
 		send:   make(chan []byte, 64),
 	}
 
