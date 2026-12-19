@@ -124,29 +124,26 @@ func (u *ui) login() {
 				u.username = strings.TrimSpace(username)
 			}
 			form.GetFormItem(1).(*tview.InputField).SetText("")
+			u.room = "general"
+			if conn, err := tui.ConnectWebSocket(u.app, u.chatView, "general", u.api.token); err == nil {
+				u.wsConn = conn
+			} else {
+				fmt.Fprintf(u.chatView, "[red][WS] Failed: %v[white]\n", err)
+			}
+			if conn, err := tui.ConnectTCP(u.app, u.librarySync, u.api.token, func() {
+				page, _ := u.pages.GetFrontPage()
+				if page == "library" {
+					u.library()
+				}
+			}); err == nil {
+				u.tcpConn = conn
+			} else {
+				fmt.Fprintf(u.librarySync, "[red][TCP] Failed: %v[white]\n", err)
+			}
 			if !u.realtimeStarted {
 				u.realtimeStarted = true
-				u.room = "general"
-				if conn, err := tui.ConnectWebSocket(u.app, u.chatView, "general", u.api.token); err == nil {
-					u.wsConn = conn
-				} else {
-					fmt.Fprintf(u.chatView, "[red][WS] Failed: %v[white]\n", err)
-				}
-				if conn, err := tui.ConnectTCP(u.app, u.librarySync, u.api.token, func() {
-					page, _ := u.pages.GetFrontPage()
-					if page == "library" {
-						u.library()
-					}
-				}); err == nil {
-					u.tcpConn = conn
-				} else {
-					fmt.Fprintf(u.librarySync, "[red][TCP] Failed: %v[white]\n", err)
-				}
-				if !u.realtimeStarted {
-					u.realtimeStarted = true
-					if err := tui.ConnectUDP(u.app, u.notifView); err != nil {
-						fmt.Fprintf(u.notifView, "[red][UDP] Failed: %v[white]\n", err)
-					}
+				if err := tui.ConnectUDP(u.app, u.notifView); err != nil {
+					fmt.Fprintf(u.notifView, "[red][UDP] Failed: %v[white]\n", err)
 				}
 			}
 			u.search()
